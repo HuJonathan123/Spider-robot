@@ -1,6 +1,12 @@
 # 野外清潔六足機器人 Skill Phases
 
-本計畫以 [HuJonathan123/ROSBug-Hexapod](https://github.com/HuJonathan123/ROSBug-Hexapod) 作為六足機器人與模擬基礎，並在其上逐步加入戶外巡邏、垃圾辨識、定位、夾取、回收與操作介面。
+本計畫以 [A7med205/ROSBug-Hexapod](https://github.com/A7med205/ROSBug-Hexapod) 作為六足機器人與模擬基礎，並在其上逐步加入戶外巡邏、垃圾辨識、定位、夾取、回收與操作介面。
+
+## 開始前：環境設定
+
+先完成 [環境設定逐步指南](../docs/environment_setup.md)：Ubuntu / WSL → ROS Humble → clone 與依賴 → colcon build → Gazebo/RViz → 鍵盤控制與驗收。Linux Docker 可改走 [Docker 指南](../docker/README.md)。
+
+建置目錄是 ROSBug-Hexapod/ros2_ws，本資料夾保存開發規劃。環境通過後執行 Task 01，後續 task 的新增模組不屬於基線依賴。
 
 ## 基礎平台約束
 

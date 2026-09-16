@@ -6,6 +6,8 @@
 
 ## Phase 1.1: 模擬環境與基本檢查
 
+先完成 [環境設定指南](../docs/environment_setup.md) 步驟 1–6 的安裝、rosdep 與建置，再依步驟 7–9 開啟 Terminal A/B/C 驗收。Linux Docker 路徑見 [Docker 指南](../docker/README.md)，診斷命令需在 container 內執行。
+
 ### 動作
 
 - 準備 Ubuntu 22.04、ROS 2 Humble、Gazebo Sim、RViz 與 colcon。
@@ -61,9 +63,9 @@ action:
 
 ### 動作
 
-- 完成 `u` standup，或以 `k` 明確略過 standup。
+- 完成 `u` standup 並等待完成；只有已確認站立才以 `k` 略過。
 - 以 `0` 驗證 graceful gait stop，以 `j` 驗證 sit-down。
-- 以 `w`、`a`、`o` 等按鍵驗證平移與旋轉，再以 `x` 正常離開。
+- 預設 auto 模式以 `5w`、`5o` 驗證平移與旋轉（步數至少 2）。若用單鍵 `w`、`a`、`o`，先按 `t` 切換到 normal；最後以 `x` 正常離開。
 - 確認 Gazebo、RViz、sim adapter 和 controller 沒有 error。
 
 ### 輸出數據
@@ -84,6 +86,8 @@ safety_status:
 - Task 01 的驗收條件是模型能站立、行走、旋轉並安全停止；完成後才進入感測器與導航整合。
 
 ### 狀態轉移
+
+驗收時記錄 ROSBug commit、Ubuntu / ROS 版本、WSL / 原生 / Docker、build 結果、兩個 controller 狀態、18 joint states、遞增 clock 與動作結果。文件中的 YAML 是預期結果格式，不代表已完成測試。`0` 是平順 gait stop；實體急停另見 Task 08。
 
 ```yaml
 if simulation_baseline_ok == true:
