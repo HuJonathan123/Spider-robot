@@ -1,40 +1,16 @@
-# Task 04: 3D 定位與座標轉換
+# Task 04: 深度、點雲與 3D 座標
 
 ## 目的
 
-將 YOLO 2D bbox 與 RealSense depth 結合，計算垃圾在機器人座標系中的 3D pose。
+將 simulated RGB-D camera 的 detection 與 depth 結合，計算垃圾在 ROSBug `base_link` 中的 3D pose，並為後續 approach/grasp 保留可追蹤的 TF chain。真實 RealSense 可在此介面穩定後替換模擬相機。
 
-## Phase 4.1: BBox 中心點與深度讀取
-
-### 動作
+## Phase 4.1: BBox 中心點與深度
 
 - 取得 bbox 中心 pixel。
-- 從 aligned depth image 讀取深度。
+- 從 aligned depth image 或 camera point cloud 取樣。
 - 若中心深度無效，使用 bbox 內有效深度中位數。
 
-### 輸入數據
-
-```yaml
-bbox:
-  x_min: 320
-  y_min: 180
-  x_max: 410
-  y_max: 295
-
-camera_intrinsics:
-  fx: 615.0
-  fy: 615.0
-  cx: 320.0
-  cy: 240.0
-```
-
 ## Phase 4.2: Pixel 轉 Camera Frame
-
-### 動作
-
-- 使用 camera intrinsics 將 pixel + depth 轉成 3D camera frame 座標。
-
-### 計算
 
 ```yaml
 x_camera: (u - cx) * depth / fx
@@ -44,13 +20,8 @@ z_camera: depth
 
 ## Phase 4.3: Camera Frame 轉 Base Frame
 
-### 動作
-
-- 使用 TF 查詢 `camera_link` 到 `base_link`。
-- 將目標 pose 轉換到 `base_link`。
-- 如需導航，另轉換到 `map`。
-
-### ROS 2 Topics
+- 使用 TF 查詢 `camera_color_optical_frame` 到 `base_link`。
+- 將目標 pose 轉換到 `base_link`；如需導航，另轉換到 `map`。
 
 ```yaml
 subscribe:
@@ -58,18 +29,14 @@ subscribe:
   - /camera/depth/color/points
 
 publish:
-  - /target_object_pose
+  - /trash/target_object_pose
 ```
 
 ## Phase 4.4: 抓取方向估算
 
-### 動作
-
 - 擷取 bbox 對應 point cloud。
-- 使用 PCA 估算物件主軸。
-- 產生 pre-grasp pose 與 grasp pose。
-
-### 輸出數據
+- 先以物件中心與固定抓取方向建立 baseline；資料足夠後再用 PCA 估算主軸。
+- 產生 pre-grasp pose 與 grasp pose，並檢查高度、距離與地面碰撞。
 
 ```yaml
 target_object:
@@ -77,15 +44,6 @@ target_object:
   class_name: bottle
   pose:
     frame_id: base_link
-    position:
-      x: 0.82
-      y: -0.18
-      z: 0.05
-    orientation:
-      x: 0.0
-      y: 0.0
-      z: 0.38
-      w: 0.92
+    position: {x: 0.35, y: -0.10, z: 0.05}
   grasp_axis: horizontal
 ```
-

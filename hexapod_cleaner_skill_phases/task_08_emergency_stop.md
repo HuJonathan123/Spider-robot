@@ -1,80 +1,56 @@
-# Task 08: 緊急停止與安全保護
+# Task 08: 模擬安全停止與恢復
 
 ## 目的
 
-在任何危險情況下立即停止機器人，並等待人工解除。
+在 Gazebo 模擬與未來實體版本中，停止所有新增的導航、機械臂與任務命令。安全層必須優先於 ROSBug 的一般鍵盤控制；不能只依賴停止發送新命令。
 
 ## Phase 8.1: 安全監控
 
-### 動作
-
-- 持續監控 operator E-stop。
-- 持續監控 IMU roll / pitch。
-- 持續監控 battery percent。
-- 持續監控 servo temperature。
-- 持續監控 node heartbeat。
-
-### 觸發條件
+- 持續監控 operator E-stop topic/service。
+- 持續監控 `/imu/data`（若 simulation sensor 已啟用）與姿態角。
+- 持續監控 Gazebo contact、joint limits、controller action status 與 node heartbeat。
+- 實體版本再加入電池、servo 溫度與硬體 E-stop；模擬不能假裝這些訊號已存在。
 
 ```yaml
 emergency_triggers:
   operator_estop: true
-  low_battery_percent: 10
   max_roll_deg: 25
   max_pitch_deg: 25
+  controller_error: true
   heartbeat_timeout_ms: 500
 ```
 
 ## Phase 8.2: 立即停止
 
-### 動作
-
-- 停止 `/cmd_vel`。
-- 停止 gait command。
-- 停止機械臂 motion。
-- 保持 servo 在安全姿態。
-- 暫停 Nav2 goal。
-
-### ROS 2 Topics
+- 發布安全狀態，拒絕新的 navigation-to-gait command。
+- 取消未完成的 leg 與 arm trajectory action。
+- 以 ROSBug `0` 執行 graceful stop；若 controller 失效，進入 hold/fault 狀態而不繼續重試。
+- 暫停 Nav2 goal 與任務 FSM。
 
 ```yaml
 publish:
-  - /cmd_vel
-  - /gait_command
-  - /arm_stop
+  - /safety/estop
+  - /safety/status
   - /mission_state
 ```
 
 ## Phase 8.3: 發布警報
 
-### 動作
-
-- 發送 emergency event。
-- Web UI 顯示原因與時間。
-- 記錄 mission log。
-
-### 輸出數據
-
 ```yaml
 emergency_event:
   active: true
-  reason: low_battery
-  battery_percent: 8
-  timestamp: 1725180012.000
+  reason: controller_error
+  timestamp: 0.0
+  simulation_time: true
 ```
 
 ## Phase 8.4: 人工解除與恢復
 
-### 動作
-
-- 等待 operator reset。
+- 等待 operator reset，並要求 ROSBug controller 與 arm controller 都回報可用。
 - 重新檢查安全條件。
-- 若安全，回到 `IDLE`。
-
-### 狀態轉移
+- 若安全，回到 `SIM_IDLE`，不能直接恢復原本的導航 goal。
 
 ```yaml
-if operator_reset == true and safety_status_ok == true:
-  next_state: IDLE
+if operator_reset == true and safety_status_ok == true and controllers_ready == true:
+  next_state: SIM_IDLE
 ```
-

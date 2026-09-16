@@ -1,80 +1,67 @@
-# Task 02: 巡邏、導航與避障
+# Task 02: 從 ROSBug gait 到巡邏導航
 
 ## 目的
 
-讓六足機器人在山徑或崎嶇地形中穩定巡邏，並持續尋找垃圾。
+在不破壞 ROSBug 原生 gait/IK 控制的前提下，建立模擬巡邏與避障層。Nav2 的速度或導航命令必須轉換成 ROSBug 可執行的 gait batches，不能直接假設存在可驅動腿部的 `/cmd_vel` consumer。
 
-## Phase 2.1: 地圖與定位啟動
+## Phase 2.1: 模擬環境與定位
 
 ### 動作
 
-- 啟動 SLAM 或載入既有地圖。
-- 啟動 odometry 與 TF。
-- 使用 LiDAR / RealSense 更新局部障礙物。
-
-### ROS 2 Topics
-
-```yaml
-subscribe:
-  - /scan
-  - /odom
-  - /tf
-
-publish:
-  - /map
-  - /local_costmap
-```
+- 在 Gazebo world 放置平面、斜坡與障礙物。
+- 建立 2D LiDAR、里程計與 IMU plugin，並發布 `/scan`、`/odom`、`/imu/data`。
+- 以 ROSBug body frame（`+Y` forward、`+X` right、`+Z` up）統一 frame 命名。
+- 接入 SLAM Toolbox 或載入既有地圖，再確認 `/map`、`/tf` 與 local costmap。
 
 ## Phase 2.2: 巡邏路線產生
 
 ### 動作
 
-- 根據地圖產生 patrol waypoints。
-- 使用 Nav2 規劃路徑。
-- 若路徑不可行，重新產生替代路線。
+- 用 Nav2 waypoint follower 產生 patrol route。
+- 新增 navigation-to-gait adapter，將短距離平移/旋轉轉成 ROSBug 的 normal 或 auto command。
+- 若路徑不可行，停止目前 batch，再重新規劃；不可直接改寫 gait core 的 joint template。
 
-### 輸出數據
-
-```yaml
-patrol_plan:
-  waypoints:
-    - {x: 0.0, y: 0.0, yaw: 0.0}
-    - {x: 2.0, y: 1.2, yaw: 0.4}
-  planner: nav2
-  route_valid: true
-```
-
-## Phase 2.3: 六足步態執行
-
-### 動作
-
-- 根據 `/cmd_vel` 產生 tripod gait。
-- 將足端目標位置送到 IK solver。
-- 將關節角度送到 servo driver。
-- 使用 IMU 回授修正姿態。
-
-### ROS 2 Topics
+### 介面
 
 ```yaml
 subscribe:
-  - /cmd_vel
+  - /map
+  - /odom
+  - /scan
+
+publish:
+  - /navigation_gait_command
+  - /patrol_state
+```
+
+## Phase 2.3: ROSBug 六足步態執行
+
+### 動作
+
+- 使用 ROSBug 的 tripod gait、fixed-foot transform 與 IK。
+- 讓 adapter 產生平移、旋轉、斜向或 orbit 的高階命令。
+- 由 simulation adapter 將 18-joint `JointBatch` 送到 `FollowJointTrajectory`。
+- 使用模擬 IMU 與 contact feedback 驗證姿態，而不是新增第二套 gait controller。
+
+### ROS 2 介面
+
+```yaml
+subscribe:
+  - /navigation_gait_command
   - /imu/data
 
 publish:
-  - /gait_command
-  - /leg_foot_targets
-  - /joint_angle_commands
+  - /joint_states
+  - /joint_trajectory_controller/follow_joint_trajectory
 ```
 
 ## Phase 2.4: 避障與巡邏中斷
 
 ### 動作
 
-- 若前方有障礙，降低速度或重新規劃。
-- 若偵測到垃圾，切換到 `DETECT`。
-- 若發生安全問題，切換到 `E_STOP`。
-
-### 狀態轉移
+- 若前方有障礙，取消當前 navigation goal，停止或重新規劃。
+- 若偵測到垃圾，保存目前 patrol waypoint 與機器人 pose，切換到 `DETECT`。
+- 若發生安全問題，交由 Task 08 中止所有新 batch。
 
 ```yaml
 if detection_count > 0:
@@ -86,4 +73,3 @@ if obstacle_too_close == true:
 if safety_fault == true:
   next_state: E_STOP
 ```
-

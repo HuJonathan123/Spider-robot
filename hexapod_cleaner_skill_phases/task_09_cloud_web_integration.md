@@ -1,68 +1,52 @@
-# Task 09: 雲端與 Web UI 整合
+# Task 09: ROS 2 介面、Web UI 與雲端
 
 ## 目的
 
-透過 FogROS2 將高算力任務卸載至雲端，並提供 Web UI 給操作員監控與控制。
+先建立本地 ROS 2 的可觀測與可控制介面，再評估 FogROS2 或其他雲端 bridge。所有 gait、IK、trajectory execution、E-stop 與 controller safety 必須留在本地；雲端斷線時不能影響安全停止。
 
-## Phase 9.1: FogROS2 雲端連線
+## Phase 9.1: 本地資料介面
 
-### 動作
-
-- 檢查網絡狀態與 latency。
-- 啟動 FogROS2 cloud nodes。
-- 建立本地與雲端 topic bridge。
-
-### 輸出數據
+- 定義 robot status、mission state、detections、target pose、controller state 與 safety status 的 ROS 2 message。
+- 先以 rosbag 與本地 network 測量延遲、頻寬及資料遺失。
+- 雲端需求確認後才啟動 FogROS2 或等效 topic/service bridge。
 
 ```yaml
 cloud_status:
-  connected: true
-  latency_ms: 35
-  offload_enabled: true
+  connected: false
+  latency_ms: null
+  offload_enabled: false
 ```
 
-## Phase 9.2: 雲端高算力任務
-
-### 可上雲任務
+## Phase 9.2: 可選雲端任務
 
 ```yaml
 cloud_tasks:
-  - 3D_SLAM_RTAB_Map
-  - motion_planning
-  - grasp_planning
-  - large_map_stitching
+  - map_analytics
   - dashboard_analytics
   - model_retraining
-```
+  - optional_detection_inference
 
-### 保留本地任務
-
-```yaml
 edge_tasks:
-  - gait_control
-  - inverse_kinematics
-  - servo_control
+  - ROSBug_gait_core
+  - ROSBug_inverse_kinematics
+  - FollowJointTrajectory_execution
   - emergency_stop
-  - basic_obstacle_avoidance
-  - realtime_yolo_inference
+  - local_obstacle_stop
+  - mission_state_machine
 ```
 
-## Phase 9.3: Rosbridge 與 Web UI
+## Phase 9.3: rosbridge 與 Web UI
 
-### 動作
-
-- 啟動 rosbridge WebSocket。
-- React UI 訂閱 robot status、camera stream、map、detections。
-- 提供 auto / manual mode switch。
-- 提供 E-stop button。
-
-### Web UI 資料
+- 啟動 rosbridge WebSocket 或 ROS 2 compatible WebSocket bridge。
+- UI 訂閱 `/joint_states`、`/tf`、camera stream、map、detections、mission 與 safety status。
+- 提供 auto/manual mode switch。
+- 提供 E-stop button；按鈕只觸發本地 safety node，不直接控制 Gazebo joints。
 
 ```yaml
 dashboard:
   show_camera: true
   show_map: true
-  show_battery: true
+  show_battery: false
   show_mission_state: true
   show_trash_count: true
   allow_estop: true
@@ -70,19 +54,15 @@ dashboard:
 
 ## Phase 9.4: 斷線降級
 
-### 動作
-
-- 若 cloud disconnected，本地保留巡邏、避障、E-stop。
-- 暫停雲端 motion planning 與 3D map update。
+- 若 cloud disconnected，本地保留 ROSBug gait、避障停止、任務安全狀態與 E-stop。
+- 暫停所有非必要 cloud analytics/inference，不停止本地安全控制。
 - UI 顯示 degraded mode。
-
-### 狀態
 
 ```yaml
 degraded_mode:
   cloud_connected: false
   local_safety_active: true
   patrol_available: true
+  local_gait_available: true
   cloud_planning_available: false
 ```
-

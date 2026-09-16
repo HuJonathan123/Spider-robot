@@ -1,36 +1,20 @@
-# Task 07: 回收與任務記錄
+# Task 07: 回收、任務狀態與記錄
 
 ## 目的
 
-將已夾取的垃圾放入機身回收倉，並更新任務統計。
+將模擬中已夾取的垃圾放入新增的 recycle bin collision model，並更新任務統計。回收倉與其 sensor/pose 不是 ROSBug 原生資源，需固定在 robot description 或 simulation world 中定義。
 
 ## Phase 7.1: 移動至回收倉上方
 
-### 動作
-
-- 保持底盤靜止。
+- 保持 ROSBug 底盤靜止並維持 posture hold。
 - 移動機械臂至 recycle bin pose。
-- 檢查路徑是否與機身碰撞。
-
-### 輸入數據
-
-```yaml
-recycle_bin_pose:
-  frame_id: base_link
-  x: -0.15
-  y: 0.0
-  z: 0.28
-```
+- 檢查路徑是否與機身、腿與回收倉碰撞。
 
 ## Phase 7.2: 釋放垃圾
 
-### 動作
-
 - 開啟 gripper。
 - 等待物件落入回收倉。
-- 可使用重量感測器或視覺確認回收成功。
-
-### 輸出數據
+- 第一版使用 bin collision/contact 或物件進入 bin volume 確認回收成功；之後可替換重量感測器。
 
 ```yaml
 recycle_check:
@@ -41,34 +25,26 @@ recycle_check:
 
 ## Phase 7.3: 更新統計與 Mission Log
 
-### 動作
-
-- 記錄 object id、class、timestamp。
-- 更新各類垃圾數量。
-- 更新清理總數。
-
-### 輸出數據
+- 記錄 object id、class、simulation timestamp。
+- 更新各類垃圾數量與清理總數。
+- 將事件寫入本地 JSON/SQLite 或 ROS 2 logging topic。
 
 ```yaml
 recycle_event:
   object_id: obj_0001
   class_name: bottle
   recycled: true
-  timestamp: 1725180009.456
+  timestamp: 0.0
+  simulation_time: true
 ```
 
 ## Phase 7.4: 回到巡邏
 
-### 動作
-
 - 收回機械臂。
-- 清除目前 target object。
-- 回到 `PATROL`。
-
-### 狀態轉移
+- 清除 target object。
+- 回到 `PATROL` 的下一個 waypoint。
 
 ```yaml
 if recycle_success == true:
   next_state: PATROL
 ```
-

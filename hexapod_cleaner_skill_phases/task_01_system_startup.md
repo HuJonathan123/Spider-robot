@@ -1,104 +1,91 @@
-# Task 01: 系統啟動與硬件初始化
+# Task 01: ROSBug 模擬啟動與基線驗收
 
 ## 目的
 
-啟動六足清潔機器人的硬件、ROS 2 node、安全監控與雲端連線能力。
+在 ROS 2 Humble 中啟動 ROSBug-Hexapod 的 Gazebo Sim、RViz 與控制介面，確認模型、關節控制、時鐘與基本動作可用。本 task 只處理模擬，不假設真實電池、PCA9685、RealSense 或機械臂已存在。
 
-## Phase 1.1: 硬件上電與基本檢查
+## Phase 1.1: 模擬環境與基本檢查
 
 ### 動作
 
-- 啟動 Jetson Nano / Orin Nano。
-- 檢查電池電壓與電量百分比。
-- 檢查 PCA9685 PWM 控制板是否可連線。
-- 檢查 18 個腿部 servo 與 gripper / arm servo。
-- 檢查 RealSense D435i、LiDAR、IMU 是否可被系統識別。
+- 準備 Ubuntu 22.04、ROS 2 Humble、Gazebo Sim、RViz 與 colcon。
+- 在 ROSBug repository 的 `ros2_ws` 執行 `colcon build --symlink-install`。
+- 確認 `hexapod_sim` package、URDF/Gazebo 資源與 ros2_control 設定可被找到。
+- 確認 simulator 使用 `/clock`，並記錄 spawn pose `(0, 0, 0.25)`。
 
 ### 輸入數據
 
 ```yaml
-hardware_config:
-  compute_platform: jetson_nano
-  pwm_driver: PCA9685
-  leg_servo_count: 18
-  gripper_servo_count: 1
-  camera: RealSense_D435i
-  lidar: 2D_LiDAR
-  imu: D435i_IMU
+simulation_config:
+  ros_distribution: humble
+  simulator: gazebo_sim
+  package: hexapod_sim
+  joints: 18
+  use_sim_time: true
+  rviz: true
 ```
 
 ### 輸出數據
 
 ```yaml
-hardware_status:
-  battery_percent: 100
-  pwm_ready: true
-  servos_ready: true
-  camera_ready: true
-  lidar_ready: true
-  imu_ready: true
+simulation_status:
+  gazebo_running: true
+  robot_spawned: true
+  controller_active: true
+  joint_states_available: true
+  rviz_available: true
 ```
 
 ## Phase 1.2: ROS 2 核心 node 啟動
 
 ### 動作
 
-- 初始化 ROS 2 Humble workspace。
-- 啟動 camera driver node。
-- 啟動 LiDAR driver node。
-- 啟動 gait controller node。
-- 啟動 IK solver node。
-- 啟動 servo driver node。
-- 啟動 mission FSM node。
+- 啟動 `ros2 launch hexapod_sim robot.launch.py sim:=true rviz:=true use_sim_time:=true`。
+- 在另一個 sourced terminal 啟動 `ros2 run hexapod_sim sim_interface.py`。
+- 由 ROSBug 的 `robot_core`、`gait_core` 與 `posture_core` 產生 tripod gait、IK 與 18-joint batches。
+- 驗證 `joint_trajectory_controller` action server 與 `/joint_states`。
 
-### ROS 2 Topics
+### ROS 2 介面
 
 ```yaml
 publish:
-  - /robot_status
-  - /servo_status
-  - /mission_state
+  - /joint_states
+  - /clock
+  - /tf
 
-subscribe:
-  - /cmd_vel
-  - /gait_command
-  - /emergency_stop
+action:
+  - /joint_trajectory_controller/follow_joint_trajectory
 ```
 
 ## Phase 1.3: 安全狀態檢查
 
 ### 動作
 
-- 確認 E-stop 訊號正常。
-- 確認 IMU 姿態未超出安全角度。
-- 確認 servo 未過熱。
-- 確認控制 node heartbeat 正常。
+- 完成 `u` standup，或以 `k` 明確略過 standup。
+- 以 `0` 驗證 graceful gait stop，以 `j` 驗證 sit-down。
+- 以 `w`、`a`、`o` 等按鍵驗證平移與旋轉，再以 `x` 正常離開。
+- 確認 Gazebo、RViz、sim adapter 和 controller 沒有 error。
 
 ### 輸出數據
 
 ```yaml
 safety_status:
-  emergency_stop_active: false
-  roll_safe: true
-  pitch_safe: true
-  servo_temperature_safe: true
-  heartbeat_ok: true
+  standup_ready: true
+  gait_stop_verified: true
+  controller_action_ready: true
+  simulation_clock_ready: true
 ```
 
 ## Phase 1.4: 進入待命或巡邏
 
 ### 動作
 
-- 若所有檢查成功，進入 `IDLE`。
-- 收到 operator 的 start command 後，進入 `PATROL`。
+- 若所有檢查成功，進入 `SIM_IDLE`。
+- Task 01 的驗收條件是模型能站立、行走、旋轉並安全停止；完成後才進入感測器與導航整合。
 
 ### 狀態轉移
 
 ```yaml
-if system_ready == true:
-  next_state: IDLE
-
-if operator_command == start_auto_mission:
-  next_state: PATROL
+if simulation_baseline_ok == true:
+  next_state: SIM_IDLE
 ```
-
